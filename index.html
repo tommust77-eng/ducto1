@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>T</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:Arial;text-align:center;overflow:hidden}
+canvas{display:block;margin:0 auto;background:#87ceeb;touch-action:none}
+</style>
+</head>
+<body>
+<h3>🎮 T</h3>
+<canvas id="game"></canvas>
+<script>
+// ================== SETUP ==================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+resize();addEventListener('resize',resize);
+
+const groundY = canvas.height*0.45; // ranh giới mặt đất
+let score = 0;
+let gameOver = false;
+
+// ================== PLAYER ==================
+const player = { x:120, y:groundY-20 };
+const gun = { x:player.x+80, y:player.y-10, angle:-Math.PI/4 };
+
+// ================== SHOOT ==================
+let bullets=[];
+let lastShot=0;
+const cooldown=500; // ms
+
+// ================== JOYSTICK ==================
+const joy={x:90,y:canvas.height-90,r:60,kx:90,ky:canvas.height-90};
+const fireBtn={x:canvas.width-90,y:canvas.height-90,r:45};
+let draggingJoy=false;
+
+// ================== ENEMY ==================
+let targets=[]; // Đức Trợ
+let rats=[];    // chuột
+
+function spawnTarget(){
+ targets.push({
+  x:Math.random()*(canvas.width-200)+150,
+  y:groundY+40+Math.random()*200,
+  vx:(Math.random()*2+1)*(Math.random()<0.5?-1:1),
+  vy:(Math.random()*2+1)
+ });
+}
+for(let i=0;i<4;i++) spawnTarget();
+
+function spawnRat(){
+ rats.push({
+  x:Math.random()*canvas.width,
+  y:groundY+120+Math.random()*160,
+  vx:(Math.random()*2+1),
+  vy:(Math.random()*2+1)
+ });
+}
+for(let i=0;i<3;i++) spawnRat();
+
+// ================== INPUT ==================
+function getPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+
+canvas.addEventListener('pointerdown',e=>{
+ const p=getPos(e);
+ if(Math.hypot(p.x-joy.x,p.y-joy.y)<joy.r) draggingJoy=true;
+ if(Math.hypot(p.x-fireBtn.x,p.y-fireBtn.y)<fireBtn.r && !gameOver){
+  const now=Date.now();
+  if(now-lastShot>cooldown){
+   bullets.push({x:gun.x,y:gun.y,vx:Math.cos(gun.angle)*10,vy:Math.sin(gun.angle)*10,life:70});
+   lastShot=now;
+  }
+ }
+});
+
+canvas.addEventListener('pointermove',e=>{
+ if(!draggingJoy) return;
+ const p=getPos(e);
+ joy.kx=p.x; joy.ky=p.y;
+ gun.angle=Math.atan2(joy.ky-joy.y, joy.kx-joy.x);
+});
+
+addEventListener('pointerup',()=>draggingJoy=false);
+
+// ================== EFFECT ==================
+let explosions=[];
+let loveBursts=[]; // hiệu ứng tình yêu
+
+// ================== UPDATE ==================
+function update(){
+ if(gameOver) return;
+
+ // bullets MOVE (sửa lỗi tim đứng yên)
+ bullets.forEach(b=>{ b.x+=b.vx; b.y+=b.vy; b.life--; });
+ bullets = bullets.filter(b=>b.life>0);
+
+ // targets move
+ targets.forEach(t=>{
+  t.x+=t.vx; t.y+=t.vy;
+  if(t.x<80||t.x>canvas.width-120) t.vx*=-1;
+  if(t.y<groundY+40||t.y>canvas.height-40) t.vy*=-1;
+ });
+
+ // rats move
+ rats.forEach(r=>{
+  r.x+=r.vx; r.y+=r.vy;
+  if(r.x<0||r.x>canvas.width-50) r.vx*=-1;
+  if(r.y<groundY+100||r.y>canvas.height-50) r.vy*=-1;
+ });
+
+ // collision Đức Trợ
+ bullets.forEach((b,bi)=>{
+  targets.forEach((t,ti)=>{
+   if(Math.hypot(b.x-(t.x+55), b.y-(t.y+15)) < 40){
+    bullets.splice(bi,1);
+    targets.splice(ti,1);
+    spawnTarget();
+    score++;
+    // nổ tim
+    for(let i=0;i<12;i++) explosions.push({x:b.x,y:b.y,vx:(Math.random()-0.5)*7,vy:(Math.random()-0.5)*7,life:35});
+    // hiệu ứng tình yêu
+    loveBursts.push({x:t.x+55,y:t.y+15,life:60});
+   }
+  });
+ });
+
+ // collision rat
+ bullets.forEach(b=>{
+  rats.forEach(r=>{
+   if(Math.hypot(b.x-(r.x+30), b.y-(r.y+20)) < 25){ gameOver = true; }
+  });
+ });
+
+ // explosions update
+ explosions.forEach(e=>{ e.x+=e.vx; e.y+=e.vy; e.life--; });
+ explosions = explosions.filter(e=>e.life>0);
+
+ // love burst update
+ loveBursts.forEach(l=>{ l.life--; });
+ loveBursts = loveBursts.filter(l=>l.life>0);
+}
+
+// ================== DRAW ==================
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // sky
+ const sky=ctx.createLinearGradient(0,0,0,groundY);
+ sky.addColorStop(0,'#74b9ff'); sky.addColorStop(1,'#dff9fb');
+ ctx.fillStyle=sky; ctx.fillRect(0,0,canvas.width,groundY);
+
+ // ground line
+ ctx.fillStyle='#2ecc71'; ctx.fillRect(0,groundY-6,canvas.width,6);
+
+ // soil
+ const soil=ctx.createLinearGradient(0,groundY,0,canvas.height);
+ soil.addColorStop(0,'#f9e79f'); soil.addColorStop(1,'#935116');
+ ctx.fillStyle=soil; ctx.fillRect(0,groundY,canvas.width,canvas.height-groundY);
+
+ // tree (cây cũ đẹp – thân mọc LÊN, không chui xuống đất)
+ let tx = canvas.width*0.75;
+ // thân cây (chỉ mọc lên trên mặt đất)
+ ctx.fillStyle='#6f4e37';
+ ctx.fillRect(tx-10, groundY-160, 20, 160);
+ // tán cây đẹp hơn
+ ctx.fillStyle='#2ecc71';
+ ctx.beginPath();
+ ctx.arc(tx-30, groundY-170, 45, 0, Math.PI*2);
+ ctx.arc(tx+30, groundY-170, 45, 0, Math.PI*2);
+ ctx.arc(tx, groundY-210, 55, 0, Math.PI*2);
+ ctx.fill();
+
+ // T
+ ctx.fillStyle='red'; ctx.font='bold 110px Arial'; ctx.fillText('T',player.x,player.y);
+
+ // gun + base (súng gắn chặt vào bệ)
+ // bệ súng
+ const baseX = player.x+70;
+ const baseY = groundY-10;
+ ctx.fillStyle='#444';
+ ctx.fillRect(baseX-22, baseY, 44, 14);
+ ctx.fillStyle='#222';
+ ctx.fillRect(baseX-30, baseY+12, 60, 10);
+
+ // thân súng (xoay quanh tâm bệ)
+ ctx.save();
+ ctx.translate(baseX, baseY);
+ ctx.rotate(gun.angle);
+ ctx.fillStyle='#2d3436';
+ ctx.fillRect(0,-6,80,12);
+ // đầu súng
+ ctx.fillStyle='#000';
+ ctx.fillRect(78,-4,10,8);
+ ctx.restore();
+
+ // bullets
+ bullets.forEach(b=>{ctx.font='22px Arial'; ctx.fillText('❤️',b.x,b.y);});
+
+ // Đức Trợ
+ targets.forEach(t=>{
+  ctx.fillStyle='#3498db'; ctx.fillRect(t.x,t.y,110,30);
+  ctx.fillStyle='#fff'; ctx.font='bold 15px Arial'; ctx.fillText('Đức Trợ',t.x+15,t.y+20);
+ });
+
+ // rats
+ rats.forEach(r=>{
+  ctx.fillStyle='#636e72'; ctx.beginPath(); ctx.ellipse(r.x+20,r.y+20,20,14,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#b2bec3'; ctx.beginPath(); ctx.arc(r.x+40,r.y+16,10,0,Math.PI*2); ctx.fill();
+ });
+
+ // joystick
+ ctx.strokeStyle='rgba(255,255,255,0.6)'; ctx.lineWidth=3;
+ ctx.beginPath(); ctx.arc(joy.x,joy.y,joy.r,0,Math.PI*2); ctx.stroke();
+ ctx.fillStyle='red'; ctx.beginPath(); ctx.arc(joy.kx,joy.ky,12,0,Math.PI*2); ctx.fill();
+
+ // fire button
+ ctx.fillStyle='#e74c3c'; ctx.beginPath(); ctx.arc(fireBtn.x,fireBtn.y,fireBtn.r,0,Math.PI*2); ctx.fill();
+ ctx.fillStyle='#fff'; ctx.fillText('BẮN',fireBtn.x-16,fireBtn.y+6);
+
+ ctx.fillText('Điểm: '+score,20,30);
+ if(gameOver){
+  ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='red'; ctx.font='bold 48px Arial'; ctx.fillText('THUA!',canvas.width/2-70,canvas.height/2);
+ }
+}
+
+function loop(){update(); draw(); requestAnimationFrame(loop);} loop();
+</script>
+</body>
+</html>
